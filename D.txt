@@ -1,0 +1,146 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+
+local doors = {}
+
+-- 🎨 DORADO EXACTO (como tu imagen 1)
+local GOLD = Color3.fromRGB(197, 155, 35)
+local DARK_BOX = Color3.fromRGB(35, 35, 35)
+
+--// CREATE DOOR PROGRESS BAR
+local function createProgressBar(parent, adornee)
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "DoorProgressBar"
+	gui.Adornee = adornee
+	gui.Size = UDim2.new(8, 0, 8, 0)
+	gui.StudsOffset = Vector3.new(0, 5, 0)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 1
+	gui.Enabled = true
+	gui.Parent = parent
+
+	local ProgressBox = Instance.new("Frame")
+	ProgressBox.Parent = gui
+	ProgressBox.AnchorPoint = Vector2.new(0.5, 0)
+	ProgressBox.BackgroundColor3 = DARK_BOX -- ya no marrón amarillento
+	ProgressBox.BackgroundTransparency = 0.3
+	ProgressBox.BorderSizePixel = 0
+	ProgressBox.Position = UDim2.new(0.5, 0, 0.78, 0)
+	ProgressBox.Size = UDim2.new(0.9, 0, 0.12, 0)
+
+	local Fill = Instance.new("Frame")
+	Fill.Parent = ProgressBox
+	Fill.BackgroundColor3 = GOLD
+	Fill.BackgroundTransparency = 1 -- invisible cuando está en 0
+	Fill.BorderSizePixel = 0
+	Fill.Size = UDim2.new(0, 0, 1, 0)
+
+	local Percentage = Instance.new("TextLabel")
+	Percentage.Parent = gui
+	Percentage.AnchorPoint = Vector2.new(0.5, 0)
+	Percentage.BackgroundTransparency = 1
+	Percentage.Position = UDim2.new(0.5, 0, 0.68, 0)
+	Percentage.Size = UDim2.new(0.9, 0, 0.09, 0)
+	Percentage.Text = "0.0%"
+	Percentage.TextColor3 = GOLD
+	Percentage.TextScaled = true
+	Percentage.Font = Enum.Font.GothamBold
+	Percentage.TextTransparency = 0
+
+	return Fill, Percentage
+end
+
+local function setupDoor(model)
+
+	if model:FindFirstChild("DoorProgressBar") then
+		return
+	end
+
+	local trigger = model:FindFirstChild("DoorTrigger")
+		or model.PrimaryPart
+		or model:FindFirstChildWhichIsA("BasePart")
+
+	if not trigger then return end
+
+	local fill, text = createProgressBar(model, trigger)
+
+	doors[model] = {
+		trigger = trigger,
+		fill = fill,
+		text = text,
+		progress = 0
+	}
+end
+
+--// FIND DOORS
+task.spawn(function()
+	while true do
+		for _, obj in ipairs(Workspace:GetDescendants()) do
+			if obj:IsA("Model") then
+				if obj.Name == "SingleDoor"
+				or obj.Name == "DoubleDoor"
+				or obj:FindFirstChild("DoorTrigger") then
+					setupDoor(obj)
+				end
+			end
+		end
+		task.wait(2)
+	end
+end)
+
+--// SINGLE HEARTBEAT
+RunService.Heartbeat:Connect(function()
+
+	for model, data in pairs(doors) do
+
+		local trigger = data.trigger
+		if not trigger or not trigger.Parent then
+			doors[model] = nil
+			continue
+		end
+
+		local highest = 0
+
+		local actionSign = trigger:FindFirstChild("ActionSign")
+		local doorState = actionSign and actionSign.Value or 10
+
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local char = plr.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp and (hrp.Position - trigger.Position).Magnitude <= 7 then
+				
+				local stats = plr:FindFirstChild("TempPlayerStatsModule")
+				if stats then
+					local ap = stats:FindFirstChild("ActionProgress")
+					local rag = stats:FindFirstChild("Ragdoll")
+					if ap and rag and not rag.Value then
+						highest = math.max(highest, ap.Value)
+					end
+				end
+			end
+		end
+
+		if doorState == 11 then
+			data.progress = 1
+		elseif highest > 0 then
+			data.progress = highest
+		else
+			data.progress = 0
+		end
+
+		data.fill.Size = UDim2.new(data.progress, 0, 1, 0)
+
+		local percent = data.progress * 100
+		data.text.Text = string.format("%.1f%%", percent)
+
+		if data.progress == 0 then
+			data.fill.BackgroundTransparency = 1
+		else
+			data.fill.BackgroundTransparency = 0.2
+		end
+	end
+end)
